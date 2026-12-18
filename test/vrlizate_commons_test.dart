@@ -87,4 +87,50 @@ void main() {
     await tester.pump();
     expect(find.text('120 Hz'), findsOneWidget);
   });
+
+  testWidgets('VrScopedProvider notifies dependents granularly via SINT MultiBinder', (
+    tester,
+  ) async {
+    var observed = '';
+    var depCalls = 0;
+
+    Widget buildTree(String value) => MaterialApp(
+      home: VrScopedProvider<String>(
+        value: value,
+        child: _ScopeProbe(
+          onDep: (v) {
+            depCalls++;
+            observed = v ?? '';
+          },
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(buildTree('tier_a'));
+    expect(observed, 'tier_a');
+    expect(depCalls, 1);
+
+    await tester.pumpWidget(buildTree('tier_b'));
+    await tester.pump();
+    expect(observed, 'tier_b');
+    expect(depCalls, 2);
+  });
+}
+
+class _ScopeProbe extends StatefulWidget {
+  const _ScopeProbe({required this.onDep});
+  final void Function(String?) onDep;
+  @override
+  State<_ScopeProbe> createState() => _ScopeProbeState();
+}
+
+class _ScopeProbeState extends State<_ScopeProbe> {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.onDep(VrScopedProvider.maybeOf<String>(context));
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

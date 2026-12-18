@@ -62,6 +62,116 @@ abstract final class VrDependencyBinder {
   }
 }
 
+/// Scoped `SintController` slot backing [VrScopedProvider].
+///
+/// Holds a reactive [Rx] value and notifies SINT's [MultiBinder] (`InheritedModel<Type>`)
+/// granularly only when [value] changes according to [equals].
+class VrScopedSlot<T> extends SintController {
+  VrScopedSlot(T initialValue, {this.equals})
+    : _rx = Rx<T>(initialValue);
+
+  final Rx<T> _rx;
+  final bool Function(T a, T b)? equals;
+
+  /// Reactive SINT handle for surgical `Obx` / `ObxSelect` consumers.
+  Rx<T> get rx => _rx;
+
+  /// Current non-subscribing value.
+  T get value => _rx.peek;
+
+  /// Updates the scoped value and notifies only `MultiBinder` dependents
+  /// subscribed to `VrScopedSlot<T>`.
+  void setValue(T next) {
+    final current = _rx.peek;
+    final same = equals != null ? equals!(current, next) : current == next;
+    if (same) return;
+    _rx.value = next;
+    update();
+  }
+}
+
+/// Zero-`InheritedWidget` scoped dependency provider powered by SINT's
+/// `MultiBinder` ($O(1)$ granular per-`Type` notification) and `SintController`.
+///
+/// Replaces bespoke `InheritedWidget` subclasses across the VRlizate SDK while
+/// keeping `didChangeDependencies()` parity (`rebuild: true`), non-subscribing
+/// `read<T>(context)`, and reactive `Obx` access via `rxOf<T>(context)`.
+class VrScopedProvider<T> extends StatefulWidget {
+  const VrScopedProvider({
+    super.key,
+    required this.value,
+    required this.child,
+    this.equals,
+    this.tag,
+  });
+
+  final T value;
+  final Widget child;
+  final bool Function(T a, T b)? equals;
+  final String? tag;
+
+  /// Resolves the nearest ancestor scoped value of type [T] via SINT's
+  /// [MultiBinder], subscribing [context] granularly when [rebuild] is `true`.
+  static T? maybeOf<T>(
+    BuildContext context, {
+    bool rebuild = true,
+    String? tag,
+  }) => MultiBinder.resolveOrNull<VrScopedSlot<T>>(
+    context,
+    rebuild: rebuild,
+    tag: tag,
+  )?.value;
+
+  /// Non-subscribing $O(1)$ lookup (never registers a widget rebuild dependency).
+  static T? read<T>(BuildContext context, {String? tag}) =>
+      maybeOf<T>(context, rebuild: false, tag: tag);
+
+  /// Returns the reactive `Rx<T>` for fine-grained `Obx` / `ObxSelect` widgets.
+  static Rx<T>? rxOf<T>(BuildContext context, {String? tag}) =>
+      MultiBinder.resolveOrNull<VrScopedSlot<T>>(
+        context,
+        rebuild: false,
+        tag: tag,
+      )?.rx;
+
+  @override
+  State<VrScopedProvider<T>> createState() => _VrScopedProviderState<T>();
+}
+
+class _VrScopedProviderState<T> extends State<VrScopedProvider<T>> {
+  late final VrScopedSlot<T> _slot = VrScopedSlot<T>(
+    widget.value,
+    equals: widget.equals,
+  );
+
+  @override
+  void didUpdateWidget(covariant VrScopedProvider<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _slot.setValue(widget.value);
+  }
+
+  @override
+  void dispose() {
+    _slot.onClose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBinder(
+      binds: <Bind<dynamic>>[
+        Bind<VrScopedSlot<T>>.builder(
+          init: () => _slot,
+          global: false,
+          autoRemove: false,
+          tag: widget.tag,
+        ),
+      ],
+      child: widget.child,
+    );
+  }
+}
+
 /// Single-element VR dependency scope built on top of `SintScope`.
 ///
 /// Replaces deep stacks of nested `InheritedWidget`s in stereoscopic trees
