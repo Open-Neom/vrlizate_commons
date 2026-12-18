@@ -1,0 +1,28 @@
+name: vrlizate_commons
+description: Shared Flutter + SINT runtime utilities, dependency scopes, optical VR design system, HUD widgets, Navigator-free dialogs, and ES/EN translations for VRlizate SDK.
+version: 1.0.0
+homepage: https://github.com/Open-Neom/vrlizate_commons
+repository: https://github.com/Open-Neom/vrlizate_commons
+issue_tracker: https://github.com/Open-Neom/vrlizate_commons/issues
+topics:
+  - vr
+  - virtual-reality
+  - sint
+  - design-system
+  - flutter
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.11.1
+  sint: ^2.4.0
+  vrlizate_core: ^1.0.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
